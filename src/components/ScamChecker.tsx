@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -9,6 +9,7 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  History,
   Info,
   MessageSquareWarning,
   Phone,
@@ -29,6 +30,15 @@ import {
   ExtractedEntities,
   extractScamEntities,
 } from "@/lib/entityExtractor";
+import {
+  addScamHistoryEntry,
+  clearScamHistory,
+  isScamHistoryEnabled,
+  loadScamHistory,
+  removeScamHistoryEntry,
+  ScamHistoryEntry,
+  setScamHistoryEnabled,
+} from "@/lib/scamHistory";
 import { generateWaWarningCardPng } from "@/lib/warningCard";
 import { formatTanggalFile } from "@/lib/dateUtils";
 import { QrInspector } from "./QrInspector";
@@ -81,7 +91,16 @@ export function ScamChecker({ onGoToReport }: ScamCheckerProps) {
   const [cardError, setCardError] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
-  const runAnalysis = (textToCheck: string) => {
+  // Local check history (browser-only, opt-out supported)
+  const [historyEnabled, setHistoryEnabled] = useState(true);
+  const [historyItems, setHistoryItems] = useState<ScamHistoryEntry[]>([]);
+
+  useEffect(() => {
+    setHistoryEnabled(isScamHistoryEnabled());
+    setHistoryItems(loadScamHistory());
+  }, []);
+
+  const runAnalysis = (textToCheck: string, recordToHistory = true) => {
     const trimmed = textToCheck.trim();
     if (!trimmed) {
       setResult(null);
@@ -96,6 +115,29 @@ export function ScamChecker({ onGoToReport }: ScamCheckerProps) {
     setCardPngUrl(null);
     setCardError(null);
     setShareNote(null);
+
+    if (recordToHistory && historyEnabled) {
+      setHistoryItems(addScamHistoryEntry(trimmed, analysis));
+    }
+  };
+
+  const handleToggleHistory = () => {
+    const next = !historyEnabled;
+    setHistoryEnabled(next);
+    setScamHistoryEnabled(next);
+    if (!next) {
+      clearScamHistory();
+      setHistoryItems([]);
+    }
+  };
+
+  const handleDeleteHistoryItem = (id: string) => {
+    setHistoryItems(removeScamHistoryEntry(id));
+  };
+
+  const handleClearAllHistory = () => {
+    clearScamHistory();
+    setHistoryItems([]);
   };
 
   const handleLoadDemo = (sampleText: string) => {
@@ -764,6 +806,104 @@ export function ScamChecker({ onGoToReport }: ScamCheckerProps) {
               </div>
             </div>
           )}
+
+          {/* Local Scam Check History */}
+          <div
+            className={`rounded-2xl bg-white p-5 shadow-sm space-y-3 ${
+              seniorMode
+                ? "border-2 border-slate-900"
+                : "border border-slate-200"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-teal-700" />
+                <h4 className="font-bold text-sm text-slate-900">
+                  Riwayat Pemeriksaan Lokal ({historyItems.length})
+                </h4>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleHistory}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition-colors ${
+                    historyEnabled
+                      ? "bg-teal-50 text-teal-900 border-teal-200"
+                      : "bg-slate-100 text-slate-600 border-slate-300"
+                  }`}
+                >
+                  Simpan Riwayat: {historyEnabled ? "Aktif" : "Mati"}
+                </button>
+                {historyItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllHistory}
+                    className="rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-1 text-xs font-bold"
+                  >
+                    Hapus Semua
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!historyEnabled ? (
+              <p className="text-xs text-slate-500">
+                Penyimpanan riwayat lokal dimatikan. Pesan yang diperiksa tidak
+                dicatat sama sekali di browser ini.
+              </p>
+            ) : historyItems.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                Belum ada riwayat. Pemeriksaan pesan terakhir akan tersimpan
+                hanya di browser perangkat ini agar mudah dibuka ulang.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {historyItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-start justify-between gap-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInputText(item.rawText);
+                        runAnalysis(item.rawText, false);
+                      }}
+                      className="text-left flex-1 min-w-0 group"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                            item.level === "tinggi"
+                              ? "bg-rose-700 text-white"
+                              : item.level === "waspada"
+                              ? "bg-amber-600 text-white"
+                              : "bg-emerald-700 text-white"
+                          }`}
+                        >
+                          {item.level} ({item.score})
+                        </span>
+                        <span className="text-xs font-bold text-slate-800 truncate group-hover:text-teal-800">
+                          {item.topReason}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1 line-clamp-1">
+                        {item.snippet}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteHistoryItem(item.id)}
+                      aria-label="Hapus riwayat ini"
+                      className="p-1.5 text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </>
       )}
     </section>

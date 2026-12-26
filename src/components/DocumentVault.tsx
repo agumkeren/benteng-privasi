@@ -49,6 +49,12 @@ import {
   exportEncryptedVaultBackup,
   importEncryptedVaultBackup,
 } from "@/lib/vaultBackup";
+import {
+  clearExpiryReminderSummary,
+  isExpiryReminderEnabled,
+  setExpiryReminderEnabled,
+  syncExpiryReminderFromVault,
+} from "@/lib/expiryReminder";
 import { evaluatePasswordStrength } from "@/lib/passwordStrength";
 import {
   formatBytes,
@@ -126,9 +132,10 @@ export function DocumentVault({ onSafeSendToWatermark }: DocumentVaultProps) {
   const [backupSuccessMsg, setBackupSuccessMsg] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Auto-Lock timer
+  // Auto-Lock timer & Home Expiry Reminder preference
   const [autoLockMinutes, setAutoLockMinutes] = useState<number>(5);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(300);
+  const [reminderEnabled, setReminderEnabled] = useState<boolean>(true);
   const lastActivityRef = useRef<number>(Date.now());
 
   // Add document form
@@ -151,8 +158,9 @@ export function DocumentVault({ onSafeSendToWatermark }: DocumentVaultProps) {
 
   const passwordStrength = evaluatePasswordStrength(password);
 
-  // Load persisted Auto-Lock preference
+  // Load persisted Auto-Lock & Expiry Reminder preferences
   useEffect(() => {
+    setReminderEnabled(isExpiryReminderEnabled());
     try {
       const saved = window.localStorage.getItem(AUTOLOCK_STORAGE_KEY);
       if (saved !== null) {
@@ -288,6 +296,7 @@ export function DocumentVault({ onSafeSendToWatermark }: DocumentVaultProps) {
       }
     }
     setDocuments(decryptedList);
+    syncExpiryReminderFromVault(decryptedList);
   };
 
   // Setup new vault
@@ -462,9 +471,19 @@ export function DocumentVault({ onSafeSendToWatermark }: DocumentVaultProps) {
     }
   };
 
+  const handleToggleExpiryReminder = () => {
+    const next = !reminderEnabled;
+    setReminderEnabled(next);
+    setExpiryReminderEnabled(next);
+    if (next && view === "unlocked") {
+      syncExpiryReminderFromVault(documents);
+    }
+  };
+
   // Wipe vault completely
   const handleWipeVault = async () => {
     await wipeEntireVault();
+    clearExpiryReminderSummary();
     if (previewDoc?.url) {
       URL.revokeObjectURL(previewDoc.url);
       setPreviewDoc(null);
@@ -630,7 +649,11 @@ export function DocumentVault({ onSafeSendToWatermark }: DocumentVaultProps) {
     );
     if (!ok) return;
     await deleteEncryptedDocument(doc.id);
-    setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
+    setDocuments((prev) => {
+      const next = prev.filter((item) => item.id !== doc.id);
+      syncExpiryReminderFromVault(next);
+      return next;
+    });
   };
 
   const filteredDocs =
@@ -1583,12 +1606,23 @@ export function DocumentVault({ onSafeSendToWatermark }: DocumentVaultProps) {
             </div>
           )}
 
-          {/* Security footer inside unlocked vault */}
-          <div className="rounded-xl bg-slate-100 border border-slate-200 p-3.5 flex items-center justify-between gap-2 text-xs text-slate-600">
+          {/* Security footer + Home Expiry Reminder Toggle inside unlocked vault */}
+          <div className="rounded-xl bg-slate-100 border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-600">
             <span className="flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4 text-slate-500 shrink-0" />
               File cadangan <code className="font-mono font-semibold">.bpvault</code> hanya berisi data terenkripsi (ciphertext) tanpa password Anda.
             </span>
+            <button
+              type="button"
+              onClick={handleToggleExpiryReminder}
+              className={`rounded-lg px-2.5 py-1 font-bold border transition-colors ${
+                reminderEnabled
+                  ? "bg-teal-50 text-teal-900 border-teal-200"
+                  : "bg-white text-slate-600 border-slate-300"
+              }`}
+            >
+              Pengingat Kedaluwarsa di Beranda: {reminderEnabled ? "Aktif" : "Mati"}
+            </button>
           </div>
         </div>
       )}

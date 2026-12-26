@@ -69,7 +69,7 @@ export function PwaInstallBar({ seniorMode = false }: { seniorMode?: boolean }) 
         if ("caches" in window) {
           caches.keys().then((keys) => {
             keys
-              .filter((k) => k !== "benteng-privasi-cache-v3")
+              .filter((k) => k !== "benteng-privasi-cache-v4")
               .forEach((k) => caches.delete(k));
           });
         }

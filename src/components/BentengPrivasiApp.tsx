@@ -2,22 +2,31 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  BellRing,
   FileCheck2,
   Glasses,
+  GraduationCap,
   Image as ImageIcon,
   Lock,
   Shield,
   ShieldAlert,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { useSeniorMode } from "./SeniorModeContext";
 import { ReportPrefillPayload, ScamChecker } from "./ScamChecker";
 import { SafeSendPayload, WatermarkTool } from "./WatermarkTool";
 import { DocumentVault } from "./DocumentVault";
 import { ReportAssistant } from "./ReportAssistant";
+import { AntiScamQuiz } from "./AntiScamQuiz";
 import { PwaInstallBar } from "./PwaInstallBar";
+import {
+  EXPIRY_REMINDER_EVENT,
+  loadExpiryReminderSummary,
+  VaultExpiryReminderSummary,
+} from "@/lib/expiryReminder";
 
-type TabId = "scam" | "watermark" | "vault" | "report";
+type TabId = "scam" | "watermark" | "vault" | "report" | "quiz";
 
 interface NavItem {
   id: TabId;
@@ -51,10 +60,17 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "report",
-    shortLabel: "Bukti Lapor",
+    shortLabel: "Lapor",
     seniorLabel: "4. Bukti & Lapor",
     desc: "Kronologi & tautan resmi Komdigi",
     icon: FileCheck2,
+  },
+  {
+    id: "quiz",
+    shortLabel: "Latihan",
+    seniorLabel: "5. Latihan Anti-Tipu",
+    desc: "Kuis 6 kasus nyata untuk keluarga",
+    icon: GraduationCap,
   },
 ];
 
@@ -65,10 +81,20 @@ export function BentengPrivasiApp() {
     useState<SafeSendPayload | null>(null);
   const [reportPrefill, setReportPrefill] =
     useState<ReportPrefillPayload | null>(null);
+  const [expiryReminder, setExpiryReminder] =
+    useState<VaultExpiryReminderSummary | null>(null);
+  const [dismissedReminder, setDismissedReminder] = useState(false);
+
   const prevObjectUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const syncReminder = () => {
+      setExpiryReminder(loadExpiryReminderSummary());
+    };
+    syncReminder();
+    window.addEventListener(EXPIRY_REMINDER_EVENT, syncReminder);
     return () => {
+      window.removeEventListener(EXPIRY_REMINDER_EVENT, syncReminder);
       if (prevObjectUrlRef.current) {
         URL.revokeObjectURL(prevObjectUrlRef.current);
       }
@@ -98,6 +124,10 @@ export function BentengPrivasiApp() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const totalExpiringDocs =
+    (expiryReminder?.expiredCount ?? 0) +
+    (expiryReminder?.expiringSoonCount ?? 0);
+
   return (
     <div
       className={`min-h-screen flex flex-col ${
@@ -112,7 +142,7 @@ export function BentengPrivasiApp() {
             : "bg-white/95 border-b border-slate-200"
         }`}
       >
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           {/* Brand */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div
@@ -148,15 +178,13 @@ export function BentengPrivasiApp() {
             }`}
           >
             <Glasses className="w-4 h-4 shrink-0" />
-            <span>
-              Mode Orang Tua{seniorMode ? ": AKTIF" : ""}
-            </span>
+            <span>Mode Orang Tua{seniorMode ? ": AKTIF" : ""}</span>
           </button>
         </div>
       </header>
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 pt-4 sm:pt-6 space-y-5">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 space-y-5">
         {/* Zero-Upload Trust Badge Banner */}
         <div
           className={`rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
@@ -185,8 +213,8 @@ export function BentengPrivasiApp() {
               </div>
               {!seniorMode && (
                 <p className="text-xs text-teal-100 mt-0.5">
-                  Semua pemeriksaan pesan, watermark KTP, dan brankas terenkripsi
-                  berjalan 100% lokal di browser Anda.
+                  Semua pemeriksaan pesan/QRIS, watermark KTP, latihan keluarga,
+                  dan brankas terenkripsi berjalan 100% lokal di browser Anda.
                 </p>
               )}
             </div>
@@ -197,9 +225,69 @@ export function BentengPrivasiApp() {
           </div>
         </div>
 
-        {/* Navigation: Simplified Large Cards in Mode Orang Tua vs Clean Segmented Tabs in Normal Mode */}
+        {/* Privacy-Safe Vault Document Expiry Reminder Banner */}
+        {!dismissedReminder && expiryReminder && totalExpiringDocs > 0 && (
+          <div
+            className={`rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 ${
+              expiryReminder.expiredCount > 0
+                ? "bg-rose-50 border border-rose-300 text-rose-950"
+                : "bg-amber-50 border border-amber-300 text-amber-950"
+            }`}
+          >
+            <div className="flex items-start gap-2.5 flex-1 min-w-[220px]">
+              <BellRing
+                className={`w-5 h-5 shrink-0 mt-0.5 ${
+                  expiryReminder.expiredCount > 0
+                    ? "text-rose-700"
+                    : "text-amber-700"
+                }`}
+              />
+              <div className="text-xs sm:text-sm leading-snug">
+                <strong>Pengingat Masa Berlaku Dokumen:</strong>{" "}
+                {expiryReminder.expiredCount > 0
+                  ? `${expiryReminder.expiredCount} dokumen sudah kedaluwarsa`
+                  : ""}
+                {expiryReminder.expiredCount > 0 &&
+                expiryReminder.expiringSoonCount > 0
+                  ? " dan "
+                  : ""}
+                {expiryReminder.expiringSoonCount > 0
+                  ? `${expiryReminder.expiringSoonCount} dokumen akan kedaluwarsa dalam ≤ 30 hari`
+                  : ""}
+                {expiryReminder.categories.length > 0
+                  ? ` (${expiryReminder.categories.join(", ")})`
+                  : ""}
+                .
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab !== "vault" && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab("vault")}
+                  className="rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 py-1.5"
+                >
+                  Cek di Brankas
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDismissedReminder(true)}
+                aria-label="Tutup pengingat sementara"
+                className="p-1 rounded-lg hover:bg-black/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Navigation: Simplified Large Cards in Mode Orang Tua vs Clean 5-Tab Bar in Normal Mode */}
         {seniorMode ? (
-          <nav aria-label="Menu Utama Mode Orang Tua" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <nav
+            aria-label="Menu Utama Mode Orang Tua"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -229,7 +317,7 @@ export function BentengPrivasiApp() {
         ) : (
           <nav
             aria-label="Menu Utama"
-            className="hidden sm:grid grid-cols-4 gap-2.5"
+            className="hidden sm:grid grid-cols-5 gap-2.5"
           >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -247,7 +335,7 @@ export function BentengPrivasiApp() {
                 >
                   <div className="flex items-center gap-2 w-full">
                     <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                         isActive
                           ? "bg-teal-700 text-white"
                           : "bg-slate-100 text-slate-600"
@@ -256,7 +344,7 @@ export function BentengPrivasiApp() {
                       <Icon className="w-4 h-4" />
                     </div>
                     <span
-                      className={`font-bold text-sm ${
+                      className={`font-bold text-sm truncate ${
                         isActive ? "text-teal-900" : "text-slate-800"
                       }`}
                     >
@@ -272,7 +360,7 @@ export function BentengPrivasiApp() {
           </nav>
         )}
 
-        {/* Active Feature View (keep Vault mounted? Better: keep clean switch while preserving safe-send handoff; note: locking vault on leave is optional, let's keep Vault state alive when switching tabs via CSS hidden so user can jump back and forth to Watermark without re-typing Master Password!) */}
+        {/* Active Feature Views */}
         <div>
           <div className={activeTab === "scam" ? "block" : "hidden"}>
             <ScamChecker
@@ -294,12 +382,16 @@ export function BentengPrivasiApp() {
           <div className={activeTab === "report" ? "block" : "hidden"}>
             <ReportAssistant prefill={reportPrefill} />
           </div>
+          <div className={activeTab === "quiz" ? "block" : "hidden"}>
+            <AntiScamQuiz />
+          </div>
         </div>
 
         {/* Footer */}
         <footer className="pt-4 pb-6 text-center text-xs text-slate-500 space-y-1">
           <p className="font-semibold text-slate-600">
-            Benteng Privasi (Versi 2.0 · Offline-Ready + Cek QRIS Lokal) — Berjalan 100% Lokal di Browser Anda
+            Benteng Privasi (Versi 2.5 · Offline-Ready + Latihan Keluarga) —
+            Berjalan 100% Lokal di Browser Anda
           </p>
           <p>
             Tanpa server backend · Tanpa pelacakan · Tanpa mengunggah dokumen
@@ -308,13 +400,13 @@ export function BentengPrivasiApp() {
         </footer>
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Normal Mode Only; hidden in Mode Orang Tua for simplicity) */}
+      {/* Mobile Bottom Navigation Bar (Normal Mode Only; hidden in Mode Orang Tua) */}
       {!seniorMode && (
         <nav
           aria-label="Navigasi Bawah"
-          className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+          className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
         >
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-5 gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -334,7 +426,7 @@ export function BentengPrivasiApp() {
                       isActive ? "text-teal-700" : "text-slate-500"
                     }`}
                   />
-                  <span className="text-[11px] leading-tight truncate max-w-full">
+                  <span className="text-[10px] leading-tight truncate max-w-full">
                     {item.shortLabel}
                   </span>
                 </button>
