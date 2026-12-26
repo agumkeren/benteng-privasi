@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Mode Orang Tua: perbesar skala huruf dasar & tingkatkan kontras */
+  html.senior-mode {
+    font-size: 19px;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-900;
+  }
+
+  html.senior-mode body {
+    @apply bg-white text-slate-950;
+  }
+}
+
+/* Pastikan tombol & input memiliki area sentuh nyaman di Mode Orang Tua */
+html.senior-mode button,
+html.senior-mode a[role="button"],
+html.senior-mode input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+html.senior-mode select,
+html.senior-mode textarea {
+  min-height: 50px;
+}
+
+html.senior-mode input[type="range"] {
+  height: 12px;
+}
+
+/* Custom subtle range slider styling */
+input[type="range"] {
+  accent-color: #0f766e;
+}
