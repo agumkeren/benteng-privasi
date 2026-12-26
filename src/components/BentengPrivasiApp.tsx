@@ -390,7 +390,7 @@ export function BentengPrivasiApp() {
         {/* Footer */}
         <footer className="pt-4 pb-6 text-center text-xs text-slate-500 space-y-1">
           <p className="font-semibold text-slate-600">
-            Benteng Privasi (Versi 2.5 · Offline-Ready + Latihan Keluarga) —
+            Benteng Privasi (Versi 3.0 · Offline-Ready + OCR Screenshot Lokal) —
             Berjalan 100% Lokal di Browser Anda
           </p>
           <p>

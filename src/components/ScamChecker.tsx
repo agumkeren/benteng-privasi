@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -10,10 +10,13 @@ import {
   Download,
   ExternalLink,
   History,
+  ImagePlus,
   Info,
+  Loader2,
   MessageSquareWarning,
   Phone,
   QrCode,
+  ScanText,
   Search,
   Share2,
   ShieldAlert,
@@ -39,6 +42,11 @@ import {
   ScamHistoryEntry,
   setScamHistoryEnabled,
 } from "@/lib/scamHistory";
+import {
+  createDemoWaScreenshotBlob,
+  OcrProgressUpdate,
+  runLocalScreenshotOcr,
+} from "@/lib/screenshotOcr";
 import { generateWaWarningCardPng } from "@/lib/warningCard";
 import { formatTanggalFile } from "@/lib/dateUtils";
 import { QrInspector } from "./QrInspector";
@@ -95,9 +103,23 @@ export function ScamChecker({ onGoToReport }: ScamCheckerProps) {
   const [historyEnabled, setHistoryEnabled] = useState(true);
   const [historyItems, setHistoryItems] = useState<ScamHistoryEntry[]>([]);
 
+  // Local Screenshot OCR state (100% self-hosted Tesseract WASM)
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null);
+  const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
+  const [ocrMetaNote, setOcrMetaNote] = useState<string | null>(null);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const ocrInputRef = useRef<HTMLInputElement | null>(null);
+  const ocrUrlRef = useRef<string | null>(null);
+
   useEffect(() => {
     setHistoryEnabled(isScamHistoryEnabled());
     setHistoryItems(loadScamHistory());
+    return () => {
+      if (ocrUrlRef.current) {
+        URL.revokeObjectURL(ocrUrlRef.current);
+      }
+    };
   }, []);
 
   const runAnalysis = (textToCheck: string, recordToHistory = true) => {
@@ -152,6 +174,78 @@ export function ScamChecker({ onGoToReport }: ScamCheckerProps) {
     setCardPngUrl(null);
     setCardError(null);
     setShareNote(null);
+    setOcrMetaNote(null);
+    setOcrError(null);
+    if (ocrUrlRef.current) {
+      URL.revokeObjectURL(ocrUrlRef.current);
+      ocrUrlRef.current = null;
+    }
+    setOcrPreviewUrl(null);
+  };
+
+  const processScreenshotBlob = async (blob: Blob) => {
+    if (ocrUrlRef.current) {
+      URL.revokeObjectURL(ocrUrlRef.current);
+    }
+    const preview = URL.createObjectURL(blob);
+    ocrUrlRef.current = preview;
+    setOcrPreviewUrl(preview);
+    setOcrBusy(true);
+    setOcrError(null);
+    setOcrMetaNote(null);
+    setOcrProgress({ label: "Menyiapkan pembacaan lokal...", percent: 5 });
+
+    try {
+      const ocrRes = await runLocalScreenshotOcr(blob, (update) => {
+        setOcrProgress(update);
+      });
+
+      if (!ocrRes.text) {
+        setOcrError(
+          "Tidak ditemukan teks yang bisa dibaca pada gambar ini. Pastikan screenshot chat cukup jelas dan tidak buram."
+        );
+        return;
+      }
+
+      setInputText(ocrRes.text);
+      runAnalysis(ocrRes.text, true);
+      setOcrMetaNote(
+        ocrRes.wasDarkMode
+          ? "Teks berhasil dibaca 100% lokal (Mode Gelap WA otomatis diterangkan untuk akurasi lebih baik)."
+          : "Teks berhasil dibaca dari screenshot 100% lokal di browser tanpa mengunggah gambar."
+      );
+    } catch (err) {
+      setOcrError(
+        err instanceof Error
+          ? err.message
+          : "Gagal membaca teks dari screenshot secara lokal."
+      );
+    } finally {
+      setOcrBusy(false);
+      setOcrProgress(null);
+    }
+  };
+
+  const handleUploadScreenshot = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (ocrInputRef.current) ocrInputRef.current.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setOcrError("Mohon pilih file gambar screenshot (JPG, PNG, atau WebP).");
+      return;
+    }
+    await processScreenshotBlob(file);
+  };
+
+  const handleDemoScreenshotOcr = async () => {
+    try {
+      const demoBlob = await createDemoWaScreenshotBlob();
+      await processScreenshotBlob(demoBlob);
+    } catch {
+      setOcrError("Gagal membuat contoh screenshot WA.");
+    }
   };
 
   const handleCopyValue = async (key: string, value: string) => {
@@ -373,6 +467,111 @@ export function ScamChecker({ onGoToReport }: ScamCheckerProps) {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Screenshot OCR Upload Box (100% Local Self-Hosted Tesseract) */}
+            <div
+              className={`mb-4 rounded-xl p-3.5 space-y-2.5 ${
+                seniorMode
+                  ? "bg-teal-50 border-2 border-slate-900"
+                  : "bg-teal-50/60 border border-teal-200"
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0">
+                    <ScanText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-sm text-slate-900">
+                      Malas Copy-Paste? Scan Screenshot Chat WA / SMS
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Unggah tangkapan layar chat (termasuk Mode Gelap) — dibaca
+                      otomatis <strong>100% lokal di browser</strong> tanpa
+                      mengunggah gambar.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <input
+                    ref={ocrInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleUploadScreenshot}
+                    disabled={ocrBusy}
+                    className="hidden"
+                    id="scam-screenshot-ocr-input"
+                  />
+                  <label
+                    htmlFor="scam-screenshot-ocr-input"
+                    className={`cursor-pointer inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors ${
+                      ocrBusy
+                        ? "opacity-50 pointer-events-none bg-teal-700 text-white"
+                        : seniorMode
+                        ? "bg-slate-950 text-white hover:bg-teal-900 border-2 border-slate-950"
+                        : "bg-teal-700 text-white hover:bg-teal-800 shadow-sm"
+                    }`}
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                    Unggah Screenshot WA
+                  </label>
+                  <button
+                    type="button"
+                    disabled={ocrBusy}
+                    onClick={handleDemoScreenshotOcr}
+                    className="inline-flex items-center gap-1 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-teal-700" />
+                    Contoh Screenshot
+                  </button>
+                </div>
+              </div>
+
+              {ocrBusy && ocrProgress && (
+                <div className="rounded-xl bg-white border border-teal-200 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-teal-900">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 className="w-4 h-4 animate-spin text-teal-700" />
+                      {ocrProgress.label}
+                    </span>
+                    <span>{ocrProgress.percent}%</span>
+                  </div>
+                  <div className="w-full h-2 bg-teal-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-teal-700 transition-all duration-200"
+                      style={{ width: `${Math.max(8, ocrProgress.percent)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {ocrError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs font-medium text-rose-800">
+                  {ocrError}
+                </div>
+              )}
+
+              {ocrPreviewUrl && !ocrBusy && (
+                <div className="flex items-center gap-3 rounded-xl bg-white border border-teal-200 p-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={ocrPreviewUrl}
+                    alt="Pratinjau screenshot chat yang dipindai"
+                    className="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0"
+                  />
+                  <div className="text-xs text-slate-700 leading-snug">
+                    {ocrMetaNote ? (
+                      <span className="text-emerald-800 font-semibold">
+                        ✓ {ocrMetaNote}
+                      </span>
+                    ) : (
+                      <span>Pratinjau gambar screenshot yang dipilih.</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Text Input */}
