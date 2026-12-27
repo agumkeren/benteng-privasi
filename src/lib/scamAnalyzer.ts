@@ -140,9 +140,14 @@ const INDONESIAN_BRANDS: BrandEntry[] = [
     officialDomains: ["bpjs-kesehatan.go.id", "bpjsketenagakerjaan.go.id"],
   },
   {
-    name: "DJP / Pajak",
-    aliases: ["djp", "pajak", "coretax", "djponline"],
-    officialDomains: ["pajak.go.id"],
+    name: "DJP / Pajak / Coretax",
+    aliases: ["djp", "pajak", "coretax", "djponline", "npwp", "kemenkeu"],
+    officialDomains: ["pajak.go.id", "kemenkeu.go.id"],
+  },
+  {
+    name: "Bea Cukai",
+    aliases: ["beacukai", "bc", "ceisa"],
+    officialDomains: ["beacukai.go.id"],
   },
   {
     name: "JNE",
@@ -153,6 +158,16 @@ const INDONESIAN_BRANDS: BrandEntry[] = [
     name: "J&T Express",
     aliases: ["jnt", "j&t", "jetexpress", "jntexpress"],
     officialDomains: ["jet.co.id", "jtexpress.id"],
+  },
+  {
+    name: "Pos Indonesia",
+    aliases: ["posindonesia", "pospay", "kantorpos"],
+    officialDomains: ["posindonesia.co.id"],
+  },
+  {
+    name: "SiCepat",
+    aliases: ["sicepat", "sicepatreks"],
+    officialDomains: ["sicepat.com"],
   },
   {
     name: "DANA",
@@ -593,6 +608,39 @@ export function analyzeScamText(rawInput: string): ScamAnalysisResult {
       severity: "sedang",
       points: 25,
       cardSummary: "Menggunakan iming-iming hadiah undian, bansos, atau dana kaget.",
+    },
+    {
+      id: "pattern-kurir-cod",
+      regex:
+        /(paket\s*(anda\s*)?(tertahan|gagal\s*kirim|dikembalikan)|alamat\s*(pengiriman\s*)?(kurang\s*lengkap|tidak\s*lengkap)|biaya\s*(bea\s*cukai|admin\s*kurir|pengiriman\s*ulang)|konfirmasi\s*(alamat|resi)\s*paket)/i,
+      title: "Pola Modus Kurir Paket / COD / Bea Cukai Palsu",
+      detail:
+        "Penipu sering mengirim pesan paket tertahan atau alamat kurang lengkap lalu mengarahkan ke tautan palsu atau file .apk. Cek resi hanya langsung di aplikasi belanja atau situs resmi ekspedisi.",
+      severity: "tinggi",
+      points: 35,
+      cardSummary: "Menggunakan modus paket tertahan / kurir / bea cukai palsu.",
+    },
+    {
+      id: "pattern-pajak-coretax",
+      regex:
+        /(coretax|pemadanan\s*nik[\s/-]*npwp|tagihan\s*pajak|tunggakan\s*pajak|surat\s*teguran\s*pajak|e-?billing\s*pajak|materai\s*pajak.{0,30}(bayar|transfer|klik))/i,
+      title: "Pola Modus Mengatasnamakan Pajak / DJP / Coretax",
+      detail:
+        "Layanan perpajakan resmi hanya melalui situs pajak.go.id (Coretax DJP), tidak pernah meminta pembayaran lewat rekening pribadi atau mengirim file .apk lewat WhatsApp.",
+      severity: "tinggi",
+      points: 40,
+      cardSummary: "Mengatasnamakan Pajak / DJP / Coretax secara mencurigakan.",
+    },
+    {
+      id: "pattern-investasi-bodong",
+      regex:
+        /(profit\s*pasti|untung\s*(pasti|harian|jutaan)|dijamin\s*(untung|profit|cair)|titip\s*dana\s*(trading|crypto|saham)|modal\s*kecil\s*untung|slot\s*gacor|arisan\s*online.{0,30}(cair|slot))/i,
+      title: "Pola Iming-Iming Investasi Bodong / Profit Pasti",
+      detail:
+        "Investasi yang legal dan diawasi OJK tidak pernah menjanjikan keuntungan pasti harian tanpa risiko. Hindari mentransfer uang ke rekening pribadi/kelompok titip dana.",
+      severity: "tinggi",
+      points: 35,
+      cardSummary: "Menjanjikan profit pasti / investasi bodong tanpa risiko.",
     },
     {
       id: "pattern-urgensi",

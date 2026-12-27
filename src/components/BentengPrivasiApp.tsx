@@ -6,6 +6,7 @@ import {
   FileCheck2,
   Glasses,
   GraduationCap,
+  HelpCircle,
   Image as ImageIcon,
   Lock,
   Shield,
@@ -20,6 +21,7 @@ import { DocumentVault } from "./DocumentVault";
 import { ReportAssistant } from "./ReportAssistant";
 import { AntiScamQuiz } from "./AntiScamQuiz";
 import { PwaInstallBar } from "./PwaInstallBar";
+import { PrivacyAndShareModal } from "./PrivacyAndShareModal";
 import {
   EXPIRY_REMINDER_EVENT,
   loadExpiryReminderSummary,
@@ -84,6 +86,7 @@ export function BentengPrivasiApp() {
   const [expiryReminder, setExpiryReminder] =
     useState<VaultExpiryReminderSummary | null>(null);
   const [dismissedReminder, setDismissedReminder] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
   const prevObjectUrlRef = useRef<string | null>(null);
 
@@ -220,8 +223,20 @@ export function BentengPrivasiApp() {
             </div>
           </div>
 
-          <div className="self-start sm:self-center shrink-0">
+          <div className="self-start sm:self-center shrink-0 flex flex-wrap items-center gap-2">
             <PwaInstallBar seniorMode={seniorMode} />
+            <button
+              type="button"
+              onClick={() => setShowPrivacyModal(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                seniorMode
+                  ? "bg-white text-slate-950 hover:bg-slate-100 border-2 border-slate-950"
+                  : "bg-white/15 hover:bg-white/25 border border-white/30 text-white"
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              Privasi &amp; Bagikan WA
+            </button>
           </div>
         </div>
 
@@ -390,8 +405,8 @@ export function BentengPrivasiApp() {
         {/* Footer */}
         <footer className="pt-4 pb-6 text-center text-xs text-slate-500 space-y-1">
           <p className="font-semibold text-slate-600">
-            Benteng Privasi (Versi 3.0 · Offline-Ready + OCR Screenshot Lokal) —
-            Berjalan 100% Lokal di Browser Anda
+            Benteng Privasi (Versi 3.5 · Siap Rilis Keluarga) — Berjalan 100%
+            Lokal di Browser Anda
           </p>
           <p>
             Tanpa server backend · Tanpa pelacakan · Tanpa mengunggah dokumen
@@ -399,6 +414,11 @@ export function BentengPrivasiApp() {
           </p>
         </footer>
       </main>
+
+      <PrivacyAndShareModal
+        open={showPrivacyModal}
+        onClose={() => setShowPrivacyModal(false)}
+      />
 
       {/* Mobile Bottom Navigation Bar (Normal Mode Only; hidden in Mode Orang Tua) */}
       {!seniorMode && (

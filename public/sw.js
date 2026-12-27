@@ -1,5 +1,5 @@
 // Service Worker Benteng Privasi (Network-First + Offline Cache Fallback)
-const CACHE_NAME = "benteng-privasi-cache-v5";
+const CACHE_NAME = "benteng-privasi-cache-v6";
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",
